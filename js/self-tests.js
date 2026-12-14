@@ -607,12 +607,13 @@ function runBatchPipelineTests() {
 
   // —— 用户模板事故端到端：月份列是 Excel 日期单元格（raw:false 显示 6/1/26~9/1/26）——
   // 事故：旧解析不认 m/d/yy 原样透传 → 累计链按行复位 + 政策全部回落最新年度，静默错算。
+  // 身份信息一律用虚构姓名、身份证列留空：自检会在用户页面加载时运行，禁止嵌入任何真实个人信息。
   const tplRows = [
     ['姓名', '身份证号', '月份', '应发工资', '城市', '社保基数', '公积金基数', '公积金比例', '专项附加扣除', '年终奖'],
-    ['测试甲', '000000199001010001', '6/1/26', '45,232.00', '广州', '43,915.00', '43,915.00', '10', '', ''],
-    ['测试甲', '000000199001010001', '7/1/26', '45,232.00', '广州', '47,209.00', '47,209.00', '10', '', ''],
-    ['测试甲', '000000199001010001', '8/1/26', '45,232.00', '广州', '47,209.00', '47,209.00', '10', '', ''],
-    ['测试甲', '000000199001010001', '9/1/26', '45,232.00', '广州', '47,209.00', '47,209.00', '10', '', '']
+    ['测试甲', '', '6/1/26', '45,232.00', '广州', '43,915.00', '43,915.00', '10', '', ''],
+    ['测试甲', '', '7/1/26', '45,232.00', '广州', '47,209.00', '47,209.00', '10', '', ''],
+    ['测试甲', '', '8/1/26', '45,232.00', '广州', '47,209.00', '47,209.00', '10', '', ''],
+    ['测试甲', '', '9/1/26', '45,232.00', '广州', '47,209.00', '47,209.00', '10', '', '']
   ];
   const tplAnalysis = BatchParse.analyzeSheet('工资薪金个税计算模板', tplRows, '', '');
   isTrue('模板事故·月份/金额列自动映射', tplAnalysis.autoMap.monthCol === 2 && tplAnalysis.autoMap.amountCol === 3);
@@ -858,9 +859,9 @@ function runExporterTests() {
   isTrue('公式导出·noteExtra 注入备注列', gNote.rows[0][33].v === '反算方向');
 
   // —— 打印报告组装与脱敏（PageReport）——
-  isTrue('打印报告·身份证脱敏', maskIdCard('000000199001010001') === '1101**********1234');
-  isTrue('打印报告·电话脱敏', maskPhone('13000000003') === '138****8000');
-  isTrue('打印报告·银行卡脱敏', maskBankCard('0000000000000000005') === '****4567');
+  isTrue('打印报告·身份证脱敏', maskIdCard('000000199001010001') === '0000**********0001');
+  isTrue('打印报告·电话脱敏', maskPhone('13000000003') === '130****0003');
+  isTrue('打印报告·银行卡脱敏', maskBankCard('0000000000000000005') === '****0005');
   isTrue('打印报告·批量组装：分组/小计/总计/脱敏/月份范围', (() => {
     const env = { incomeType: 'salary', direction: 'forward', params: [], policyLine: '', inLabel: '应发工资', outLabel: '实发工资' };
     const d = buildBatchReportData([
@@ -870,7 +871,7 @@ function runExporterTests() {
     ], env);
     const zs = d.groups.find(g => g.person === '张三');
     return d.personCount === 2 && zs && zs.rows.length === 2
-      && zs.idLine.indexOf('1101**********1234') >= 0
+      && zs.idLine.indexOf('0000**********0001') >= 0
       && Math.abs(zs.subtotal.in - 22000) < 1e-9
       && Math.abs(d.totals.in - 30000) < 1e-9 && Math.abs(d.totals.tax - 222.5) < 1e-9
       && d.monthRange === '2026-01 ~ 2026-02';
@@ -1526,6 +1527,21 @@ function runMobileTableTests() {
 
 // ==================== 聚合入口 ====================
 
+/** 自检副作用清零：所有套件跑完后，把测试写入的全局数据与 DOM 全部还原。
+ *  自检在用户每次打开页面时自动运行（app.js init），绝不能让测试数据留在生产界面上——
+ *  尤其批量页含姓名/身份证等敏感信息（2026-12-14 用户报告）。 */
+function cleanupTestSideEffects() {
+  ['_batchParsed', '_batchFilename', '_batchResults', '_batchViewMode', '_multiResults', '_colMappingState'].forEach(k => {
+    window[k] = null;
+  });
+  ['batch-preview', 'batch-result', 'multi-result'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = '';
+    if (el.style) el.style.display = 'none';
+  });
+}
+
 /** 全部套件聚合：浏览器自动执行与 node tests/run.js 共用同一入口 */
 function runAll() {
   const suites = [
@@ -1538,6 +1554,7 @@ function runAll() {
     { name: '政策库同步', result: runPolicySyncTests() },
     { name: '手机端表格渲染', result: runMobileTableTests() }
   ];
+  cleanupTestSideEffects();
   const failed = [];
   suites.forEach(s => s.result.failed.forEach(f => failed.push(Object.assign({ suite: s.name }, f))));
   return {
@@ -1548,5 +1565,5 @@ function runAll() {
   };
 }
 
-  window.TaxTest = { runSelfTests, runBatchPipelineTests, runExporterTests, runExportStyleTests, runPolicySyncTests, runAll };
+  window.TaxTest = { cleanupTestSideEffects, runSelfTests, runBatchPipelineTests, runExporterTests, runExportStyleTests, runPolicySyncTests, runAll };
 })();
