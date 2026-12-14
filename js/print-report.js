@@ -100,15 +100,13 @@ function buildBatchReportData(rows, env) {
     groupsMap[key].rows.push(reportRowOf(r, isSalary, direction));
   });
 
-  const groups = Object.values(groupsMap).map(g => {
-    g.rows.sort((a, b) => (a.month || '').localeCompare(b.month || ''));
-    return {
-      person: g.person,
-      idLine: g.idLine,
-      rows: g.rows,
-      subtotal: { in: sum(g.rows, 'inAmt'), si: sum(g.rows, 'si'), tax: sum(g.rows, 'tax'), out: sum(g.rows, 'out') }
-    };
-  }).sort((a, b) => a.person.localeCompare(b.person, 'zh'));
+  // 人员节顺序与节内行序由打印入口传入的统一取数结果决定，此处不再按姓名/月份重排
+  const groups = Object.values(groupsMap).map(g => ({
+    person: g.person,
+    idLine: g.idLine,
+    rows: g.rows,
+    subtotal: { in: sum(g.rows, 'inAmt'), si: sum(g.rows, 'si'), tax: sum(g.rows, 'tax'), out: sum(g.rows, 'out') }
+  }));
 
   const all = groups.flatMap(g => g.rows);
   const months = all.map(x => x.month).sort();
@@ -230,7 +228,9 @@ function renderReport(data) {
  * 打印入口：source='multi'|'batch'；抬头经 prompt 定制并记忆，取消则不打印
  */
 function printReport(source) {
-  const rows = source === 'batch' ? window._batchResults : window._multiResults;
+  const rows = source === 'batch'
+    ? (window.PageBatch ? window.PageBatch.getOrderedBatchResults() : window._batchResults)
+    : window._multiResults;
   if (!rows || !rows.length) return alert(source === 'batch' ? '请先计算批量结果' : '请先完成计算');
 
   const saved = localStorage.getItem('tc-report-header') || '';

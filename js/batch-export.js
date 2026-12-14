@@ -9,20 +9,13 @@
   const { ensureXLSX, exportBatchExcelFormula } = Exporter;
   const { identityFlagsOf, incomeIOLabels, siEmployerTotal } = PageShared;
 function exportBatchCSV() {
-  if (!window._batchResults) return;
-  const results = window._batchResults;
+  const results = window.PageBatch ? window.PageBatch.getOrderedBatchResults() : (window._batchResults || []);
+  if (!results.length) return;
   const isSalary = incomeType === 'salary';
   const { preLabel, postLabel } = incomeIOLabels(batchDirection);
 
   // 检测哪些身份列有数据
   const { hasIdCard, hasPhone, hasBankCard } = identityFlagsOf(results);
-
-  // 按人 → 月排序后导出
-  const sorted = [...results].sort((a, b) => {
-    const ka = (a.idCard || a.person) + '|' + a.month;
-    const kb = (b.idCard || b.person) + '|' + b.month;
-    return ka.localeCompare(kb);
-  });
 
   // 构建表头
   let headerCols = '姓名';
@@ -35,7 +28,7 @@ function exportBatchCSV() {
     headerCols += `,月份,${preLabel},本次预扣收入额,累计发放金额,累计减除费用,累计应纳税所得额,适用税率,速算扣除数,本期预扣税额,${postLabel},政策类型`;
   }
 
-  const rows = sorted.map(r => {
+  const rows = results.map(r => {
     let cols = `"${r.person}"`;
     if (hasIdCard) cols += `,"${r.idCard || ''}"`;
     if (hasPhone) cols += `,"${r.phone || ''}"`;

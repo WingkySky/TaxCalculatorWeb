@@ -113,3 +113,13 @@
 6. 回归门全绿（230 → 约 235 项）。
 
 浏览器侧验证按既有口径：视图切换后结果区重渲染、税额不变、CSV/Excel/打印顺序跟随当前视图。
+
+## 实施记录（2026-12-14）
+
+已实施并验收通过：
+
+- 改动：`batch-calc.js`（`groupPersons` 改首次出现顺序 + 新增 `orderBatchResults`/`sourceOrderOf`）、`page-batch.js`（注入 `sourceOrder`、视图状态、统一取数口、编排顺序）、`batch-view.js`（双视图复用同一套表格渲染）、`batch-export.js` / `exporter.js` / `print-report.js`（三个出口改走统一取数口，删除二次排序）、`self-tests.js`（新增 9 条断言）。
+- 回归门：`node tests/run.js` 316 → **319/319 全绿**，`NODE_EXIT=0`。新增断言覆盖纯排序、首次出现顺序、缺键回退、端到端视图切换税额一致。
+- **实施偏差**：视图切换控件放在 `batch-view.js` 动态生成的 `#batch-result` 内容里，`index.html` 零改动——该容器本就是空壳，所有按钮由 JS 渲染，静态加控件不符合现有结构。
+- **未验证项**：本机 agent-browser daemon 冲突，无法做真实浏览器 UI 冒烟。需用户硬刷新后手动确认：两个视图按钮可点、切换后税额不变、四个出口顺序跟随当前视图。
+- 残留排序核查：仅剩 `page-batch.js` 计税链的月份排序（累计必需）与报告抬头月份区间计算，四个出口无二次重排。

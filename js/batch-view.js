@@ -467,17 +467,20 @@ function renderBatchResults(results, filename, personKeys, personsMap, identityF
 
   const { hasIdCard, hasPhone, hasBankCard } = identityFlags || {};
 
-  // 按人分组（用 personKey 分组）
+  const viewMode = window._batchViewMode === 'grouped' ? 'grouped' : 'source';
+
+  // 按人分组（用 personKey 分组）；source 视图把所有行归入一块，复用同一套表格渲染
   const grouped = {};
   results.forEach(r => {
-    const key = r.idCard ? 'ID:' + r.idCard : (r.personKey || r.person);
+    const key = viewMode === 'source' ? '__ALL__' : (r.idCard ? 'ID:' + r.idCard : (r.personKey || r.person));
     if (!grouped[key]) grouped[key] = [];
     grouped[key].push(r);
   });
+  const blockKeys = viewMode === 'source' ? ['__ALL__'] : personKeys;
 
   // 生成每人一块的 HTML
   let seq = 0;
-  const personBlocks = personKeys.map(key => {
+  const personBlocks = blockKeys.map(key => {
     const rows = grouped[key];
     if (!rows) return '';
 
@@ -486,14 +489,14 @@ function renderBatchResults(results, filename, personKeys, personsMap, identityF
     const personPhone = rows[0].phone || '';
     const personBankCard = rows[0].bankCard || '';
 
-    // 按年分组
+    // 按年分组；source 视图不拆年份，避免年份分隔行打断原表行序
     const yearGroups = {};
     rows.forEach(r => {
-      const yr = r.month.split('-')[0] || '-';
+      const yr = viewMode === 'source' ? '__ALL__' : (r.month.split('-')[0] || '-');
       if (!yearGroups[yr]) yearGroups[yr] = [];
       yearGroups[yr].push(r);
     });
-    const years = Object.keys(yearGroups).sort();
+    const years = viewMode === 'source' ? ['__ALL__'] : Object.keys(yearGroups).sort();
 
     let personPre = 0, personTax = 0, personPost = 0, personEmployer = 0;
     rows.forEach(r => {
@@ -566,11 +569,14 @@ function renderBatchResults(results, filename, personKeys, personsMap, identityF
 
     const totalColspan = 2 + (hasIdCard?1:0) + (hasPhone?1:0) + (hasBankCard?1:0);
 
+    const blockTitle = viewMode === 'source'
+      ? '<span style="font-size:15px;font-weight:700;color:var(--t-text);"> 原始顺序 · 按上传表行序</span>'
+      : `<span style="font-size:15px;font-weight:700;color:var(--t-text);"> ${personName}</span>${idBadges}`;
+
     return `
       <div style="margin-bottom:24px;">
         <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--t-bg-header);border-radius:8px 8px 0 0;border:1px solid var(--t-border);border-bottom:none;">
-          <span style="font-size:15px;font-weight:700;color:var(--t-text);"> ${personName}</span>
-          ${idBadges}
+          ${blockTitle}
           <span style="font-size:12px;color:var(--t-text-2);margin-left:8px;">共 ${rows.length} 条</span>
           <span style="font-size:12px;color:var(--t-text-2);margin-left:auto;">税额合计 <span style="color:var(--t-error);font-weight:600;">¥${formatNum(personTax)}</span></span>
           ${isSalary ? `<span style="font-size:12px;color:var(--t-text-2);">社保公积金(单位) <span style="color:var(--t-text-2);font-weight:600;">¥${formatNum(personEmployer)}</span></span>
@@ -644,6 +650,11 @@ function renderBatchResults(results, filename, personKeys, personsMap, identityF
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
       <span style="background:var(--t-primary);color:#fff;font-size:12px;padding:5px 14px;border-radius:20px;font-weight:700;"> ${directionLabel}</span>
       <span style="color:var(--t-text-2);font-size:13px;">计算模式</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+      <span style="color:var(--t-text-2);font-size:12px;">结果顺序</span>
+      <button class="btn ${viewMode === 'source' ? 'btn-green' : 'btn-secondary'}" style="padding:6px 14px;font-size:12px;" onclick="PageBatch.setBatchViewMode('source')"> 原表顺序</button>
+      <button class="btn ${viewMode === 'grouped' ? 'btn-green' : 'btn-secondary'}" style="padding:6px 14px;font-size:12px;" onclick="PageBatch.setBatchViewMode('grouped')"> 按人分组</button>
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:12px;flex-wrap:wrap;">
       <button class="btn btn-secondary" style="padding:6px 14px;font-size:12px;" onclick="PageBatch.resetBatch()"> 重置数据</button>

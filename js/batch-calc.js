@@ -20,12 +20,15 @@ function buildPersonKey({ name, idCard, phone, bankCard }) {
   return parts.length > 0 ? parts.join('|') : '默认';
 }
 
-/** 按 personKey 分组并合并身份信息（取最长非空值），返回 { personKeys, personsMap } */
+/** 按 personKey 分组并合并身份信息（取最长非空值），返回 { personKeys, personsMap }。
+ *  personKeys 按原表首次出现顺序，供分组视图与原表核对；不再按姓名重排。 */
 function groupPersons(parsed) {
   const personsMap = {};
+  const personKeys = [];
   parsed.forEach(d => {
     if (!personsMap[d.personKey]) {
       personsMap[d.personKey] = { name: d.person, idCard: d.idCard, phone: d.phone, bankCard: d.bankCard, records: [] };
+      personKeys.push(d.personKey);
     }
     const g = personsMap[d.personKey];
     if (d.idCard && d.idCard.length > g.idCard.length) g.idCard = d.idCard;
@@ -34,12 +37,44 @@ function groupPersons(parsed) {
     if (d.person && d.person !== '默认' && (!g.name || g.name === '默认')) g.name = d.person;
     g.records.push(d);
   });
-  const personKeys = Object.keys(personsMap).sort((a, b) => {
-    const na = personsMap[a].name || a;
-    const nb = personsMap[b].name || b;
-    return na.localeCompare(nb);
-  });
   return { personKeys, personsMap };
+}
+
+/** 呈现层排序键：优先解析顺序号，缺失时回退文件内行号，再缺失回退 0（不甩尾、不错位）。 */
+function sourceOrderOf(r) {
+  if (r && Number.isFinite(r.sourceOrder)) return r.sourceOrder;
+  if (r && Number.isFinite(r.sourceRowIndex)) return r.sourceRowIndex;
+  return 0;
+}
+
+/** 结果排序（纯函数，计税链零影响）：
+ *  source  = 按解析顺序平铺，100% 还原上传表行序；
+ *  grouped = 按人员首次出现顺序 → 月份 → 行内时间 → 文件内行号，人员块顺序即原表顺序。
+ *  两种模式对已排序数组幂等。 */
+function orderBatchResults(results, mode) {
+  const rows = Array.isArray(results) ? results.slice() : [];
+  if (mode !== 'grouped') {
+    return rows.sort((a, b) => sourceOrderOf(a) - sourceOrderOf(b));
+  }
+  const firstSeen = new Map();
+  const keyOf = (r) => r.personKey || (r.idCard ? 'ID:' + r.idCard : (r.person || '默认'));
+  rows.forEach((r, i) => {
+    const key = keyOf(r);
+    if (!firstSeen.has(key)) firstSeen.set(key, i);
+  });
+  return rows.sort((a, b) => {
+    const pa = firstSeen.get(keyOf(a)) || 0;
+    const pb = firstSeen.get(keyOf(b)) || 0;
+    if (pa !== pb) return pa - pb;
+    const monthCmp = BatchParse.compareMonth(a.month, b.month);
+    if (monthCmp !== 0) return monthCmp;
+    const ta = a.sortTime || '';
+    const tb = b.sortTime || '';
+    if (ta && tb && ta !== tb) return ta.localeCompare(tb);
+    if (ta && !tb) return -1;
+    if (!ta && tb) return 1;
+    return sourceOrderOf(a) - sourceOrderOf(b);
+  });
 }
 
 /* ==================== 批量·工资薪金单人计税流水线 ==================== */
@@ -395,5 +430,5 @@ function runBatchLaborPass(group, records) {
   return rows;
 }
   window.BatchCalc = { buildPersonKey, groupPersons, makeBatchBonusSeparateRow, makeBatchBonusSynthRec,
-    runBatchLaborPass, runBatchSalaryPass, runBatchSalaryPerson };
+    orderBatchResults, runBatchLaborPass, runBatchSalaryPass, runBatchSalaryPerson, sourceOrderOf };
 })();

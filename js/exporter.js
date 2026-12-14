@@ -561,7 +561,7 @@ function exportMultiExcelFormula() {
 /** 批量 → Excel 公式明细（换人/跨年自动重置累计公式基准；带样式 + 按人年度汇总，失败回退纯净版） */
 function exportBatchExcelFormula() {
   if (incomeType !== 'salary') return alert('公式明细导出目前支持「工资薪金」模式');
-  const results = window._batchResults;
+  const results = window.PageBatch ? window.PageBatch.getOrderedBatchResults() : (window._batchResults || []);
   if (!results || !results.length) return alert('请先计算');
   const people = new Set(results.map(r => r.person || '')).size;
   return exportStyledSalary(results, {

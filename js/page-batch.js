@@ -14,10 +14,15 @@
   const { compareMonth, extractMonthHintFromRows, extractSortDateTime, extractYearHint, isSummaryLikeRow,
     normalizeMonthWithHint, rowHasUsableIdentity, sanitizeBankCard, sanitizeIdCard, sanitizeName, sanitizePhone,
     smartDetectTable } = BatchParse;
-  const { buildPersonKey, groupPersons, runBatchLaborPass, runBatchSalaryPerson } = BatchCalc;
+  const { buildPersonKey, groupPersons, orderBatchResults, runBatchLaborPass, runBatchSalaryPerson } = BatchCalc;
   const { handleFiles, previewSourceId, tagSourceRows } = BatchSource;
   const { renderBatchResults, showBatchPreview } = BatchView;
   const { identityFlagsOf } = PageShared;
+
+/* 批量结果呈现视图：source = 原表顺序平铺（默认），grouped = 按人分组看累计链。
+   只影响展示与导出顺序，不参与计税。 */
+let batchViewMode = 'source';
+window._batchViewMode = batchViewMode;
 
 // ==================== 上传区事件 ====================
 
@@ -35,6 +40,8 @@ uploadArea.addEventListener('drop', e => {
  * 用确认的列映射解析数据 → 展示预览
  */
 function processWithMapping(dataRows, colMap, filename, sourceItems = []) {
+  batchViewMode = 'source';
+  window._batchViewMode = batchViewMode;
   window._batchParsed = null;
   window._batchFilename = null;
   window._batchResults = null;
@@ -118,6 +125,7 @@ function processWithMapping(dataRows, colMap, filename, sourceItems = []) {
           phone,
           bankCard,
           personKey,
+          sourceOrder: parsedRows.length,
           sourceRowIndex: row._sourceRowIndex ?? 0,
           sourceSheet: row._sheetName || '',
           sourceFile: row._fileName || ''
@@ -213,7 +221,26 @@ function runBatchCalc() {
     allResults.push(...runBatchLaborPass(group, records));
   });
 
-  renderBatchResults(allResults, filename, personKeys, personsMap, identityFlags);
+  /* 先写计算顺序，统一入口再按当前视图排序；反过来会拿到上一次的结果 */
+  window._batchResults = allResults;
+  renderBatchResults(getOrderedBatchResults(), filename, personKeys, personsMap, identityFlags);
+}
+
+/** 四个出口的唯一取数口：按当前视图返回排序后的结果，不改动计税数据 */
+function getOrderedBatchResults() {
+  return orderBatchResults(window._batchResults || [], batchViewMode);
+}
+
+function getBatchViewMode() { return batchViewMode; }
+
+/** 切换视图：只重渲染结果区，不重算税额。renderBatchResults 会把当前视图顺序写回全局变量。 */
+function setBatchViewMode(mode) {
+  batchViewMode = mode === 'grouped' ? 'grouped' : 'source';
+  window._batchViewMode = batchViewMode;
+  const data = window._batchParsed;
+  if (!data || !window._batchResults) return;
+  renderBatchResults(getOrderedBatchResults(), window._batchFilename || '批量数据',
+    data.personKeys, data.personsMap, identityFlagsOf(data.parsed));
 }
 
 // ==================== 命名空间聚合（外部零感知：window.PageBatch 成员与拆分前一致） ====================
@@ -224,8 +251,11 @@ window.PageBatch = Object.assign({}, BatchParse, BatchCalc, BatchSource, BatchVi
   _accumSources: BatchSource.accumSources(),
   _pendingFiles: BatchSource.pendingFiles(),
   _previewSourceId: BatchSource.previewSourceId(),
+  getBatchViewMode,
+  getOrderedBatchResults,
   processWithMapping,
   runBatchCalc,
+  setBatchViewMode,
   uploadArea
 });
 })();

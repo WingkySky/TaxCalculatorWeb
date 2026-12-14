@@ -539,6 +539,48 @@ function runBatchPipelineTests() {
   const lsRows = runBatchSalaryPerson(lsGroup, lsGroup.records);
   isTrue('批量端到端·李四无基数记 0 标注', lsRows[0]._siMissing === true && lsRows[0]._siDetail === null);
 
+  // —— 结果顺序：source 原表序 / grouped 首次出现序（2026-12-14）——
+  processWithMapping([
+    ['李四', '2026-03', '3000'],
+    ['张三', '2026-01', '1000'],
+    ['李四', '2026-02', '2000'],
+    ['王五', '2026-01', '4000']
+  ], { name: 0, month: 1, amount: 2 }, '顺序回归.csv');
+  const op = window._batchParsed;
+  isTrue('批量顺序·sourceOrder 按解析顺序注入', op.parsed.every((r, i) => r.sourceOrder === i));
+  isTrue('批量顺序·personKeys 首次出现顺序（不按姓名重排）',
+    op.personKeys.map(k => op.personsMap[k].name).join(',') === '李四,张三,王五');
+  const orderedResults = op.parsed.map((d, i) => ({
+    person: d.person, personKey: d.personKey, month: d.month, sourceOrder: d.sourceOrder,
+    sourceRowIndex: d.sourceRowIndex, currentTax: i + 1, postTax: i + 100
+  }));
+  const srcOrdered = PageBatch.orderBatchResults(orderedResults.slice().reverse(), 'source');
+  isTrue('批量顺序·source 视图按解析序平铺', srcOrdered.map(r => r.currentTax).join(',') === '1,2,3,4');
+  const grpOrdered = PageBatch.orderBatchResults(orderedResults, 'grouped');
+  isTrue('批量顺序·grouped 人员块按首次出现且块内月份升序',
+    grpOrdered.map(r => r.person + r.month).join(',') === '李四2026-02,李四2026-03,张三2026-01,王五2026-01');
+  isTrue('批量顺序·视图切换不改税额',
+    srcOrdered.map(r => r.currentTax).sort().join(',') === grpOrdered.map(r => r.currentTax).sort().join(','));
+  const noKeyRows = orderedResults.map(r => ({
+    person: r.person, month: r.month, sourceRowIndex: 3 - r.sourceOrder, currentTax: r.currentTax
+  }));
+  isTrue('批量顺序·缺 sourceOrder 回退行号不甩尾',
+    PageBatch.orderBatchResults(noKeyRows, 'source').map(r => r.currentTax).join(',') === '4,3,2,1');
+
+  // —— 端到端：切换视图只重排、不改税额 ——
+  PageBatch.setBatchViewMode('source');
+  PageBatch.runBatchCalc();
+  const e2eSrc = PageBatch.getOrderedBatchResults();
+  isTrue('批量顺序·端到端 source 按原表行序',
+    e2eSrc.map(r => r.person + r.month).join(',') === '李四2026-03,张三2026-01,李四2026-02,王五2026-01');
+  PageBatch.setBatchViewMode('grouped');
+  const e2eGrp = PageBatch.getOrderedBatchResults();
+  isTrue('批量顺序·端到端 grouped 按人员块序',
+    e2eGrp.map(r => r.person + r.month).join(',') === '李四2026-02,李四2026-03,张三2026-01,王五2026-01');
+  const taxByOrder = (arr) => arr.slice().sort((a, b) => a.sourceOrder - b.sourceOrder).map(r => r.currentTax).join(',');
+  isTrue('批量顺序·端到端两视图税额逐行一致', taxByOrder(e2eSrc) === taxByOrder(e2eGrp));
+  PageBatch.setBatchViewMode('source');
+
   // —— 月份格式覆盖：Excel 日期单元格 m/d/yy 及常见变体（用户模板事故回归，2026-09）——
   const nm = BatchParse.normalizeMonth;
   isTrue('月份格式·6/1/26（Excel m/d/yy）→ 2026-06', nm('6/1/26') === '2026-06');
