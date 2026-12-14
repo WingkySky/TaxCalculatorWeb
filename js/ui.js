@@ -46,6 +46,17 @@ function enhanceScrollX() {
   });
 }
 
+/* 量取批量结果吸顶区高度写入 --t-sticky-head，供 sticky 表头定位；渲染后与 resize 时调用。
+   量高失败（无元素/旧浏览器）时保留 CSS 默认值，不阻断渲染。 */
+function measureStickyHead() {
+  const bar = document.querySelector('.batch-sticky');
+  if (!bar || typeof bar.getBoundingClientRect !== 'function') return;
+  const h = bar.getBoundingClientRect().height;
+  if (typeof h === 'number' && h > 0) {
+    document.documentElement.style.setProperty('--t-sticky-head', Math.ceil(h) + 'px');
+  }
+}
+
 /* 滚动位置与窗口尺寸变化时重算淡出态（scroll 事件不冒泡，走捕获；绑定一次覆盖所有动态容器） */
 (function bindScrollXListeners() {
   document.addEventListener('scroll', e => {
@@ -54,7 +65,7 @@ function enhanceScrollX() {
       t.classList.toggle('at-end', t.scrollLeft + t.clientWidth >= t.scrollWidth - 1);
     }
   }, true);
-  window.addEventListener('resize', enhanceScrollX);
+  window.addEventListener('resize', () => { enhanceScrollX(); measureStickyHead(); });
 })();
 
 /* ---------- 内联 SVG 图标（Lucide 线条风格，24×24 stroke） ---------- */
@@ -92,5 +103,5 @@ function icon(name, size) {
     'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
 }
 
-  window.UI = { enhanceScrollX,escAttr,icon,toggleMobileDetailRow,toggleNoteDetail,ICON_PATHS };
+  window.UI = { enhanceScrollX, measureStickyHead, escAttr, icon, toggleMobileDetailRow, toggleNoteDetail, ICON_PATHS };
 })();

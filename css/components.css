@@ -394,6 +394,38 @@ input.input-error {
   padding: 13px 16px;
 }
 
+/* ---------- 批量结果：吸顶汇总 + 人员跳转 + sticky 表头 ----------
+   --t-sticky-head 由 ui.js measureStickyHead() 渲染后/ resize 时量取吸顶区实际高度写入。
+   默认 132px 兜底（JS 未执行时表头粗略定位，不遮挡）。 */
+.batch-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--t-bg-container);
+  padding-top: 8px;
+  border-bottom: 1px solid var(--t-split);
+}
+.batch-jump-bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 0 12px;
+  overflow-x: auto;
+}
+.batch-jump-chip {
+  padding: 5px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.batch-jump-chip.active {
+  background: var(--t-primary);
+  color: var(--t-text-inverse);
+  border-color: var(--t-primary);
+}
+.batch-person-block {
+  margin-bottom: 24px;
+  scroll-margin-top: var(--t-sticky-head, 132px);
+}
 /* 跨行分组单元格（批量预览人员合并行） */
 .result-table td.span-row {
   background: var(--t-bg-container);

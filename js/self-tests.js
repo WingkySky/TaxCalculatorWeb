@@ -1481,6 +1481,31 @@ function runMobileTableTests() {
     PageBatch.renderBatchResults([r1, r2], '自测.csv', ['k'], { k: { name: '张三', records: [r1, r2] } }, {});
     html = els['batch-result'].innerHTML;
     isTrue('批量·结果表 scroll-x 容器', html.includes('class="scroll-x"'));
+
+    // —— 长表呈现：吸顶 + 人员跳转（2026-12-14）——
+    isTrue('长表·吸顶汇总容器存在', html.includes('class="batch-sticky"'));
+    const savedViewMode = window._batchViewMode;
+    window._batchViewMode = 'grouped';
+    const gRowA = mkBatchRow('2026-01'), gRowB = mkBatchRow('2026-02');
+    gRowB.person = '李四'; gRowB.personKey = 'k2';
+    PageBatch.renderBatchResults([gRowA, gRowB], '长表自测.csv',
+      ['k', 'k2'], { k: { name: '张三' }, k2: { name: '李四' } }, {});
+    html = els['batch-result'].innerHTML;
+    isTrue('长表·grouped 视图跳转条存在', html.includes('id="batch-jump-bar"'));
+    isTrue('长表·跳转 chip 数=人数', (html.match(/batch-jump-chip/g) || []).length === 2);
+    isTrue('长表·chip data-target 与人块 id 一一对应',
+      html.includes('data-target="batch-person-0"') && html.includes('data-target="batch-person-1"') &&
+      html.includes('id="batch-person-0"') && html.includes('id="batch-person-1"'));
+    window._batchViewMode = 'source';
+    PageBatch.renderBatchResults([gRowA, gRowB], '长表自测.csv',
+      ['k', 'k2'], { k: { name: '张三' }, k2: { name: '李四' } }, {});
+    html = els['batch-result'].innerHTML;
+    isTrue('长表·source 视图不渲染跳转条', !html.includes('id="batch-jump-bar"'));
+    window._batchViewMode = savedViewMode;
+    isTrue('长表·跳转函数对缺失目标安全返回', (() => {
+      try { PageBatch.jumpToBatchPerson('__nonexistent__'); return true; } catch (e) { return false; }
+    })());
+    isTrue('长表·UI.measureStickyHead 可用', typeof UI.measureStickyHead === 'function');
   } finally {
     document.getElementById = origGetById;
     incomeType = savedIncomeType;

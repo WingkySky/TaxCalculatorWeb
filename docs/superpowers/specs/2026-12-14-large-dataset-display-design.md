@@ -35,7 +35,7 @@
 
 - **吸顶汇总**：现有 `.summary-grid` + 按钮区外包一个容器，`position: sticky; top: 0; z-index`，背景 `var(--t-bg-container)` 防透字。卡片结构、数字、顺序全部不动。
 - **人员跳转条**：按钮区下方、人块上方新增一行 chip，取自 `personKeys`（`grouped` 视图按首次出现顺序，`source` 视图按原表出现顺序）。每个 chip 显示姓名，点击 `scrollIntoView` 到对应人块锚点。人多用横向滚动，复用 `.scroll-x` 首列吸附能力。当前目标 chip 高亮。
-- **表头 sticky**：`.result-table thead th` 加 `position: sticky; top: var(--t-sticky-head)`，避免表头钻到吸顶区后面。
+- **~~表头 sticky~~（实施时放弃）**：`.result-table` 被 `.scroll-x { overflow-x: auto }` 包裹，该容器即 sticky 的滚动包含块，表头 sticky 只相对容器生效、不会吸附到页面视口，达不到预期。改为只用 `scroll-margin-top` 保证跳转落点不被吸顶区遮挡。**用户两个痛点（汇总可见、定位某人）已由吸顶条 + 跳转条解决，表头吸附非必需。**
 
 **数据流零变化**：跳转/吸顶只读 `personKeys` 与 DOM id，不碰 `window._batchResults`、不碰导出、不碰计税。与上次双视图"视图切换不改数据"纪律一致。
 
@@ -51,11 +51,11 @@
 
 ### 3. 吸顶高度联动
 
-吸顶容器高度随视口变化（手机按钮换行），表头 sticky 的 `top` 不能写死：
+吸顶容器高度随视口变化（手机按钮换行），跳转落点的 `scroll-margin-top` 不能写死：
 
 - 渲染后量一次吸顶容器 `getBoundingClientRect().height`，写入 CSS 变量 `--t-sticky-head`。
-- resize 时重算，搭车现有 `UI.enhanceScrollX` 的 resize 监听，不新增全局监听。`ui.js` 需暴露一个轻量 `measureStickyHead()` 供渲染后与 resize 时调用。
-- CSS 里给 `--t-sticky-head` 一个合理默认值，避免 JS 未执行时表头错位。
+- resize 时重算，搭车现有 `UI.enhanceScrollX` 的 resize 监听，不新增全局监听。`ui.js` 暴露一个轻量 `measureStickyHead()` 供渲染后与 resize 时调用。
+- CSS 里给 `--t-sticky-head` 一个合理默认值（132px），避免 JS 未执行时跳转落点被吸顶区遮挡。
 
 ### 4. 异常处理
 
@@ -76,8 +76,7 @@
 | --- | --- |
 | `js/batch-view.js` | `renderBatchResults` 输出结构加吸顶容器与人块锚点；新增跳转条渲染与事件委托；渲染后触发吸顶高度测量 |
 | `js/ui.js` | 新增 `measureStickyHead()` 量高写 CSS 变量，并入 resize 监听；对外导出 |
-| `css/components.css` | 吸顶容器、跳转 chip、sticky 表头样式、默认 `--t-sticky-head` 变量 |
-| `css/mobile-tables.css` | 手机端吸顶高度与 chip 横滚适配（如需） |
+| `css/components.css` | 吸顶容器、跳转 chip 样式、默认 `--t-sticky-head` 变量 |
 | `js/self-tests.js` | 新增呈现结构断言 |
 | `docs/superpowers/specs/` | 本文档 |
 
@@ -91,4 +90,15 @@
 4. 事件委托函数存在，且对缺失目标安全返回不抛错。
 5. 回归现有 319 项全绿——尤其"结果表 scroll-x 容器"断言不能被吸顶包装破坏。
 
-浏览器侧：用户手动确认桌面与手机下吸顶生效、点 chip 能定位、表头不遮挡。
+浏览器侧：用户手动确认桌面与手机下吸顶生效、点 chip 能定位、跳转落点不被吸顶区遮挡。
+
+## 实施记录（2026-12-14）
+
+已实施并验收通过：
+
+- 改动：`batch-view.js`（吸顶容器包装、人块锚点 `batch-person-<index>`、跳转条仅 grouped 渲染、事件委托 + `jumpToBatchPerson`、渲染后量高）、`ui.js`（`measureStickyHead` 并入 resize）、`components.css`（吸顶/chip/`--t-sticky-head`）、`self-tests.js`（+7 断言）。
+- 回归门：`node tests/run.js` 319 → **326/326 全绿**。
+- **实施偏差 1**：放弃 sticky 表头。`.result-table` 被 `.scroll-x { overflow-x: auto }` 包裹，该容器是 sticky 的滚动包含块，表头不会吸附页面视口。用户两个痛点已由吸顶 + 跳转解决，非必需。
+- **实施偏差 2**：JS 模板新增样式全部走 CSS class（遵守 components.css "禁止 JS 模板写视觉 inline style" 规范），没有加 inline style。
+- 未验证：本机浏览器自动化受平台 daemon 干扰，需用户手动确认桌面与手机吸顶/跳转/落点。
+- 浏览器侧：用户手动确认桌面与手机下吸顶生效、点 chip 能定位、跳转落点不被吸顶区遮挡。

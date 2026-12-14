@@ -453,6 +453,30 @@ function showBatchPreview(parsed, personKeys, personsMap, filename) {
   UI.enhanceScrollX();
 }
 
+/** 跳转到指定人块锚点；目标不存在或旧浏览器不支持 options 时安全降级，不抛错。 */
+function jumpToBatchPerson(id) {
+  const target = document.getElementById(id);
+  if (!target || typeof target.scrollIntoView !== 'function') return;
+  try {
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    target.scrollIntoView(true);
+  }
+}
+
+/** 渲染后绑定跳转条事件委托（每次 innerHTML 重写后容器引用失效，需重新绑定；不绑 document 避免累积）。 */
+function bindBatchJumpBar() {
+  const bar = document.getElementById('batch-jump-bar');
+  if (!bar || typeof bar.addEventListener !== 'function') return;
+  bar.addEventListener('click', e => {
+    const chip = e.target && e.target.closest ? e.target.closest('[data-target]') : null;
+    if (!chip) return;
+    const id = chip.getAttribute('data-target');
+    bar.querySelectorAll('[data-target]').forEach(c => c.classList && c.classList.toggle('active', c === chip));
+    jumpToBatchPerson(id);
+  });
+}
+
 function renderBatchResults(results, filename, personKeys, personsMap, identityFlags) {
   const container = document.getElementById('batch-result');
   container.style.display = '';
@@ -574,7 +598,7 @@ function renderBatchResults(results, filename, personKeys, personsMap, identityF
       : `<span style="font-size:15px;font-weight:700;color:var(--t-text);"> ${personName}</span>${idBadges}`;
 
     return `
-      <div style="margin-bottom:24px;">
+      <div id="batch-person-${blockKeys.indexOf(key)}" class="batch-person-block">
         <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--t-bg-header);border-radius:8px 8px 0 0;border:1px solid var(--t-border);border-bottom:none;">
           ${blockTitle}
           <span style="font-size:12px;color:var(--t-text-2);margin-left:8px;">共 ${rows.length} 条</span>
@@ -619,7 +643,19 @@ function renderBatchResults(results, filename, personKeys, personsMap, identityF
       </div>`;
   }).join('');
 
+  /* 人员跳转条：仅 grouped 视图（多人块）渲染；source 视图单块无意义 */
+  const jumpBarHTML = (viewMode === 'grouped' && blockKeys.length > 0)
+    ? `<div class="batch-jump-bar scroll-x" id="batch-jump-bar">
+        ${blockKeys.map((key, i) => {
+          const g = grouped[key];
+          const name = g && g[0] ? g[0].person : key;
+          return `<button class="btn btn-secondary batch-jump-chip" data-target="batch-person-${i}">${name}</button>`;
+        }).join('')}
+      </div>`
+    : '';
+
   container.innerHTML = `
+    <div class="batch-sticky">
     <div class="summary-grid">
       <div class="summary-item">
         <div class="label">总记录数</div>
@@ -662,13 +698,17 @@ function renderBatchResults(results, filename, personKeys, personsMap, identityF
       <button class="btn btn-green" style="padding:6px 14px;font-size:12px;" onclick="PageBatch.exportBatchCSV()"> 导出结果 CSV</button>
       <button class="btn btn-green" style="padding:6px 14px;font-size:12px;" onclick="PageReport.printReport('batch')"> 打印报告</button>
     </div>
+    ${jumpBarHTML}
+    </div>
     ${personBlocks}
   `;
 
   window._batchResults = results;
   UI.enhanceScrollX();
+  bindBatchJumpBar();
+  UI.measureStickyHead();
 }
-  window.BatchView = { confirmColumnMapping, onMappingChange, refreshBatchPreview, renderBatchResults,
-    renderSourceSelectionHTML, selectOnlySource, setPreviewSource, showBatchPreview, showColumnMappingUI,
-    toggleBatchSource, togglePersonTable, togglePreviewTable, toggleRows };
+  window.BatchView = { bindBatchJumpBar, confirmColumnMapping, jumpToBatchPerson, onMappingChange, refreshBatchPreview,
+    renderBatchResults, renderSourceSelectionHTML, selectOnlySource, setPreviewSource, showBatchPreview,
+    showColumnMappingUI, toggleBatchSource, togglePersonTable, togglePreviewTable, toggleRows };
 })();
