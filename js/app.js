@@ -174,8 +174,11 @@
     setIncomeType('labor');
     PagePolicy.onPmCityChange();   // 政策库页初始化：城市下拉 + 编辑器 + 存储状态
 
-    // 自检（初始化完成后运行，console 输出结果；node tests/run.js 跑同一份断言）
-    if (window.TaxTest) TaxTest.runAll();
+    /* 自检默认不在用户页面运行：套件会走真实渲染通道，存在把测试数据画到界面的风险。
+       需要从页面验证时，在地址栏加 ?selftest=1，或在 console 手动执行 TaxTest.runAll()。
+       日常回归走 node tests/run.js，同一份断言、零 DOM 副作用。 */
+    const wantSelfTest = /(?:\?|&)selftest=1(?:&|$)/.test(location.search || '');
+    if (wantSelfTest && window.TaxTest) TaxTest.runAll();
 
     // 直开分享链接（hash 即 #/share）：待页面与各模块就绪后再还原数据
     booted = true;

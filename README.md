@@ -158,7 +158,7 @@
 - **侧边栏控制台布局**（Ant Design 企业蓝设计语言，手写 CSS 实现，零依赖）：计算（多月累计 / 批量计算 / 年度汇算）、配置（政策库）、帮助（计算规则）五个独立页面，hash 路由可直达（如 `index.html#/annual`）；「工资参数」以内嵌卡形式置于多月累计页顶部（仅工资薪金模式显示，可折叠并记忆状态），旧链接 `#/params` 自动落回多月页
 - **亮暗双主题**：默认跟随系统 `prefers-color-scheme`，顶栏一键切换并记忆；全部颜色收敛为 CSS 变量（`css/tokens.css` 两套 token）
 - **纯静态多文件架构**：样式（`css/`）与逻辑（`js/`）按模块拆分，各模块以 IIFE 命名空间暴露接口（`TaxEngine` / `PolicyLib` / `SocialIns` / `Exporter` / `PageShared` / `PageMulti` / `PageParams` / `PagePolicy` / `PageRules` / `App` 等），引入顺序即依赖顺序；计算逻辑与 UI 彻底分离。批量计算内部按性质五分——`BatchParse`（解析与智能识别，纯逻辑）/ `BatchCalc`（单人计税流水线，纯逻辑）/ `BatchSource`（多文件源状态）/ `BatchView`（渲染与 UI 事件）/ `BatchExport`（导出），由 `PageBatch` 门面聚合为单一命名空间，外部引用零感知
-- 内置八套件控制台自检（**297 项断言**，`TaxTest.runAll()` 页面加载时自动运行，console 查看）；命令行 `node tests/run.js` 可秒级回归同一份断言（零依赖，无需浏览器，任一失败退出码 1）
+- 内置八套件控制台自检（**326 项断言**）：默认不在用户页面运行，避免测试数据渲染到界面；需要时在地址栏加 `?selftest=1` 或在 console 执行 `TaxTest.runAll()`。日常回归走 `node tests/run.js`（零依赖，无需浏览器，任一失败退出码 1），含隐私门：扫描源码身份信息 + 断言自检后状态与 DOM 清零
 
 ## 使用技术
 
